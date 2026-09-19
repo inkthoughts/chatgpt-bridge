@@ -96,7 +96,7 @@ function createMcpServer() {
   );
 
   server.registerTool(
-  "research_web",
+    "research_web",
     {
       description:
         "Search the web for current information and return relevant sources and summaries.",
@@ -111,17 +111,12 @@ function createMcpServer() {
       try {
         const apiKey = process.env.TAVILY_API_KEY;
 
-return {
-  content: [
-    {
-      type: "text",
-      text: `TAVILY_API_KEY present: ${Boolean(apiKey)}`,
-    },
-  ],
-};
+        if (!apiKey) {
+          throw new Error("TAVILY_API_KEY is not configured.");
+        }
 
         const client = tavily({
-          apiKey: apiKey,
+          apiKey,
         });
 
         const response = await client.search(query, {
