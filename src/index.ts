@@ -96,7 +96,7 @@ function createMcpServer() {
   );
 
   server.registerTool(
-    "web_research",
+  "research_web",
     {
       description:
         "Search the web for current information and return relevant sources and summaries.",
