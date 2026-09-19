@@ -205,9 +205,8 @@ const imageUrl =
         return {
           content: [
             {
-              type: "image",
-              data: imageData,
-              mimeType: "image/png",
+              type: "text",
+              text: `![Generated image](${imageUrl})\n\n[Open generated image](${imageUrl})`,
             },
           ],
         };
@@ -2158,5 +2157,6 @@ httpServer.listen(
     );
   }
 );
+
 
 
