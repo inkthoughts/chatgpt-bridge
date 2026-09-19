@@ -14,6 +14,33 @@ const YOUTUBE_VIDEO_ANALYTICS_URL =
 const YOUTUBE_RECENT_VIDEOS_URL =
   "https://divine-recipe-bc26.dikeebuka18.workers.dev/youtube/recent-videos";
 
+type RecentYouTubeVideo = {
+  videoId?: string;
+  title?: string;
+  publishedAt?: string;
+  privacyStatus?: string;
+  views?: number;
+  likes?: number;
+  comments?: number;
+  duration?: string;
+  channelTitle?: string;
+  thumbnail?: string;
+};
+
+type AnalyzedVideo = {
+  title: string;
+  publishedAt: string | null;
+  privacyStatus: string;
+  views: number;
+  likes: number;
+  comments: number;
+  duration: string;
+  durationSeconds: number | null;
+  ageDays: number;
+  topic: string;
+  titlePattern: string;
+};
+
 function createMcpServer() {
   const server = new McpServer({
     name: "kodhak-core",
@@ -452,109 +479,1265 @@ function createMcpServer() {
     }
   );
 
+  // YouTube Content Analysis
+  server.registerTool(
+    "youtube_content_analysis",
+    {
+      description:
+        "Analyze the connected YouTube channel's recent uploads for content patterns. Retrieves recent videos and evaluates observed performance by topic, title framing, video length, upload timing, and video age. Separates private videos and very recent uploads from established public videos, avoids treating small samples as proven causation, and returns observations, possible patterns, uncertainties, and suggested experiments for future videos.",
+
+      inputSchema: {
+        limit: z
+          .number()
+          .int()
+          .min(3)
+          .max(50)
+          .optional()
+          .describe(
+            "Number of recent uploads to analyze. Defaults to 10."
+          ),
+      },
+    },
+
+    async ({ limit }) => {
+      try {
+        const params =
+          new URLSearchParams();
+
+        params.set(
+          "limit",
+          String(limit ?? 10)
+        );
+
+        const response =
+          await fetch(
+            `${YOUTUBE_RECENT_VIDEOS_URL}?${params.toString()}`
+          );
+
+        const data =
+          await response.text();
+
+        if (!response.ok) {
+          throw new Error(
+            `YouTube content analysis request failed (${response.status}): ${data}`
+          );
+        }
+
+        const parsed: {
+          channelTitle?: string;
+          count?: number;
+          videos?: RecentYouTubeVideo[];
+        } = JSON.parse(data);
+
+        const videos =
+          Array.isArray(parsed.videos)
+            ? parsed.videos
+            : [];
+
+        if (videos.length === 0) {
+          throw new Error(
+            "No YouTube videos were returned for analysis."
+          );
+        }
+
+        const now =
+          Date.now();
+
+        const parseDurationSeconds = (
+          duration: string
+        ): number | null => {
+          const match =
+            duration.match(
+              /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/
+            );
+
+          if (!match) {
+            return null;
+          }
+
+          const hours =
+            Number(match[1] ?? 0);
+
+          const minutes =
+            Number(match[2] ?? 0);
+
+          const seconds =
+            Number(match[3] ?? 0);
+
+          return (
+            hours * 3600 +
+            minutes * 60 +
+            seconds
+          );
+        };
+
+        const formatDuration = (
+          seconds: number | null
+        ): string => {
+          if (seconds === null) {
+            return "unknown";
+          }
+
+          const minutes =
+            Math.floor(
+              seconds / 60
+            );
+
+          const remaining =
+            seconds % 60;
+
+          return `${minutes}:${String(
+            remaining
+          ).padStart(2, "0")}`;
+        };
+
+        const normalizeTitle = (
+          title: string
+        ): string =>
+          title
+            .toLowerCase()
+            .replace(
+              /[^a-z0-9\s]/g,
+              " "
+            )
+            .replace(
+              /\s+/g,
+              " "
+            )
+            .trim();
+
+        const getTitlePattern = (
+          title: string
+        ): string => {
+          const normalized =
+            normalizeTitle(title);
+
+          if (
+            normalized.startsWith(
+              "what did"
+            )
+          ) {
+            return "What Did curiosity";
+          }
+
+          if (
+            normalized.startsWith(
+              "how did"
+            )
+          ) {
+            return "How Did question";
+          }
+
+          if (
+            normalized.startsWith(
+              "why does"
+            ) ||
+            normalized.startsWith(
+              "why are"
+            ) ||
+            normalized.startsWith(
+              "why is"
+            ) ||
+            normalized.startsWith(
+              "why"
+            )
+          ) {
+            return "Why question";
+          }
+
+          if (
+            normalized.includes(
+              "explained"
+            )
+          ) {
+            return "Explained";
+          }
+
+          return "Other";
+        };
+
+        const getTopic = (
+          title: string
+        ): string => {
+          const normalized =
+            normalizeTitle(title);
+
+          if (
+            normalized.includes(
+              "roblox"
+            )
+          ) {
+            return "Gaming / Roblox";
+          }
+
+          if (
+            normalized.includes(
+              "roman"
+            ) ||
+            normalized.includes(
+              "rome"
+            )
+          ) {
+            return "Ancient Rome";
+          }
+
+          if (
+            normalized.includes(
+              "ice age"
+            )
+          ) {
+            return "Ice Age / Human survival";
+          }
+
+          if (
+            normalized.includes(
+              "time zone"
+            ) ||
+            normalized.includes(
+              "time zones"
+            )
+          ) {
+            return "Geography / Time";
+          }
+
+          if (
+            normalized.includes(
+              "ocean"
+            ) ||
+            normalized.includes(
+              "oceans"
+            ) ||
+            normalized.includes(
+              "ships"
+            )
+          ) {
+            return "Human exploration";
+          }
+
+          if (
+            normalized.includes(
+              "smoking"
+            )
+          ) {
+            return "Human history / Smoking";
+          }
+
+          if (
+            normalized.includes(
+              "water"
+            )
+          ) {
+            return "Human survival / Water";
+          }
+
+          if (
+            normalized.includes(
+              "early humans"
+            ) ||
+            normalized.includes(
+              "ancient humans"
+            ) ||
+            normalized.includes(
+              "human species"
+            )
+          ) {
+            return "Early humans";
+          }
+
+          return "Other";
+        };
+
+        const analyzedVideos: AnalyzedVideo[] =
+          videos.map(
+            (
+              video: RecentYouTubeVideo
+            ): AnalyzedVideo => {
+              const publishedAt =
+                video.publishedAt
+                  ? new Date(
+                      video.publishedAt
+                    )
+                  : null;
+
+              const ageDays =
+                publishedAt &&
+                !Number.isNaN(
+                  publishedAt.getTime()
+                )
+                  ? Math.max(
+                      0,
+                      (
+                        now -
+                        publishedAt.getTime()
+                      ) /
+                        86400000
+                    )
+                  : 0;
+
+              const durationSeconds =
+                parseDurationSeconds(
+                  video.duration ??
+                    ""
+                );
+
+              const title =
+                video.title ??
+                "Untitled";
+
+              return {
+                title,
+                publishedAt:
+                  video.publishedAt ??
+                  null,
+                privacyStatus:
+                  video.privacyStatus ??
+                  "unknown",
+                views:
+                  Number(
+                    video.views ??
+                      0
+                  ),
+                likes:
+                  Number(
+                    video.likes ??
+                      0
+                  ),
+                comments:
+                  Number(
+                    video.comments ??
+                      0
+                  ),
+                duration:
+                  formatDuration(
+                    durationSeconds
+                  ),
+                durationSeconds,
+                ageDays:
+                  Number(
+                    ageDays.toFixed(
+                      2
+                    )
+                  ),
+                topic:
+                  getTopic(
+                    title
+                  ),
+                titlePattern:
+                  getTitlePattern(
+                    title
+                  ),
+              };
+            }
+          );
+
+        const publicVideos =
+          analyzedVideos.filter(
+            (
+              video: AnalyzedVideo
+            ): boolean =>
+              video.privacyStatus ===
+              "public"
+          );
+
+        const establishedVideos =
+          publicVideos.filter(
+            (
+              video: AnalyzedVideo
+            ): boolean =>
+              video.ageDays >= 2
+          );
+
+        const recentVideos =
+          publicVideos.filter(
+            (
+              video: AnalyzedVideo
+            ): boolean =>
+              video.ageDays < 2
+          );
+
+        const average = (
+          values: number[]
+        ): number =>
+          values.length
+            ? values.reduce(
+                (
+                  sum: number,
+                  value: number
+                ): number =>
+                  sum + value,
+                0
+              ) /
+              values.length
+            : 0;
+
+        const median = (
+          values: number[]
+        ): number => {
+          if (
+            !values.length
+          ) {
+            return 0;
+          }
+
+          const sorted =
+            [
+              ...values,
+            ].sort(
+              (
+                a: number,
+                b: number
+              ) =>
+                a - b
+            );
+
+          const middle =
+            Math.floor(
+              sorted.length /
+                2
+            );
+
+          return sorted.length %
+            2
+            ? sorted[middle]
+            : (
+                sorted[
+                  middle - 1
+                ] +
+                sorted[middle]
+              ) / 2;
+        };
+
+        const topicGroups =
+          new Map<
+            string,
+            AnalyzedVideo[]
+          >();
+
+        for (
+          const video of publicVideos
+        ) {
+          if (
+            !topicGroups.has(
+              video.topic
+            )
+          ) {
+            topicGroups.set(
+              video.topic,
+              []
+            );
+          }
+
+          topicGroups
+            .get(
+              video.topic
+            )!
+            .push(video);
+        }
+
+        const topicAnalysis =
+          Array.from(
+            topicGroups.entries()
+          )
+            .map(
+              (
+                [
+                  topic,
+                  group,
+                ]: [
+                  string,
+                  AnalyzedVideo[]
+                ]
+              ) => ({
+                topic,
+                videoCount:
+                  group.length,
+                totalViews:
+                  group.reduce(
+                    (
+                      sum: number,
+                      video: AnalyzedVideo
+                    ): number =>
+                      sum +
+                      video.views,
+                    0
+                  ),
+                averageViews:
+                  Math.round(
+                    average(
+                      group.map(
+                        (
+                          video: AnalyzedVideo
+                        ): number =>
+                          video.views
+                      )
+                    )
+                  ),
+                medianViews:
+                  Math.round(
+                    median(
+                      group.map(
+                        (
+                          video: AnalyzedVideo
+                        ): number =>
+                          video.views
+                      )
+                    )
+                  ),
+                videos:
+                  group.map(
+                    (
+                      video: AnalyzedVideo
+                    ) => ({
+                      title:
+                        video.title,
+                      views:
+                        video.views,
+                      ageDays:
+                        video.ageDays,
+                    })
+                  ),
+              })
+            )
+            .sort(
+              (
+                a,
+                b
+              ) =>
+                b.medianViews -
+                a.medianViews
+            );
+
+        const titleGroups =
+          new Map<
+            string,
+            AnalyzedVideo[]
+          >();
+
+        for (
+          const video of publicVideos
+        ) {
+          if (
+            !titleGroups.has(
+              video.titlePattern
+            )
+          ) {
+            titleGroups.set(
+              video.titlePattern,
+              []
+            );
+          }
+
+          titleGroups
+            .get(
+              video.titlePattern
+            )!
+            .push(video);
+        }
+
+        const titleAnalysis =
+          Array.from(
+            titleGroups.entries()
+          )
+            .map(
+              (
+                [
+                  pattern,
+                  group,
+                ]: [
+                  string,
+                  AnalyzedVideo[]
+                ]
+              ) => ({
+                pattern,
+                videoCount:
+                  group.length,
+                averageViews:
+                  Math.round(
+                    average(
+                      group.map(
+                        (
+                          video: AnalyzedVideo
+                        ): number =>
+                          video.views
+                      )
+                    )
+                  ),
+                medianViews:
+                  Math.round(
+                    median(
+                      group.map(
+                        (
+                          video: AnalyzedVideo
+                        ): number =>
+                          video.views
+                      )
+                    )
+                  ),
+                videos:
+                  group.map(
+                    (
+                      video: AnalyzedVideo
+                    ) => ({
+                      title:
+                        video.title,
+                      views:
+                        video.views,
+                    })
+                  ),
+              })
+            )
+            .sort(
+              (
+                a,
+                b
+              ) =>
+                b.medianViews -
+                a.medianViews
+            );
+
+        const durationGroups = [
+          {
+            label:
+              "Under 3 minutes",
+            min: 0,
+            max: 180,
+          },
+          {
+            label:
+              "3–5 minutes",
+            min: 180,
+            max: 300,
+          },
+          {
+            label:
+              "5–7 minutes",
+            min: 300,
+            max: 420,
+          },
+          {
+            label:
+              "7+ minutes",
+            min: 420,
+            max: Infinity,
+          },
+        ];
+
+        const durationAnalysis =
+          durationGroups.map(
+            (
+              bucket
+            ) => {
+              const group =
+                publicVideos.filter(
+                  (
+                    video: AnalyzedVideo
+                  ): boolean =>
+                    video.durationSeconds !==
+                      null &&
+                    video.durationSeconds >=
+                      bucket.min &&
+                    video.durationSeconds <
+                      bucket.max
+                );
+
+              return {
+                range:
+                  bucket.label,
+                videoCount:
+                  group.length,
+                averageViews:
+                  Math.round(
+                    average(
+                      group.map(
+                        (
+                          video: AnalyzedVideo
+                        ): number =>
+                          video.views
+                      )
+                    )
+                  ),
+                medianViews:
+                  Math.round(
+                    median(
+                      group.map(
+                        (
+                          video: AnalyzedVideo
+                        ): number =>
+                          video.views
+                      )
+                    )
+                  ),
+                videos:
+                  group.map(
+                    (
+                      video: AnalyzedVideo
+                    ) => ({
+                      title:
+                        video.title,
+                      views:
+                        video.views,
+                      duration:
+                        video.duration,
+                    })
+                  ),
+              };
+            }
+          );
+
+        const sortedByViews =
+          [
+            ...establishedVideos,
+          ].sort(
+            (
+              a: AnalyzedVideo,
+              b: AnalyzedVideo
+            ): number =>
+              b.views -
+              a.views
+          );
+
+        const topPerformers =
+          sortedByViews
+            .slice(0, 5)
+            .map(
+              (
+                video: AnalyzedVideo
+              ) => ({
+                title:
+                  video.title,
+                views:
+                  video.views,
+                ageDays:
+                  video.ageDays,
+                topic:
+                  video.topic,
+                titlePattern:
+                  video.titlePattern,
+                duration:
+                  video.duration,
+              })
+            );
+
+        const lowestPerformers =
+          [
+            ...establishedVideos,
+          ]
+            .sort(
+              (
+                a: AnalyzedVideo,
+                b: AnalyzedVideo
+              ): number =>
+                a.views -
+                b.views
+            )
+            .slice(0, 5)
+            .map(
+              (
+                video: AnalyzedVideo
+              ) => ({
+                title:
+                  video.title,
+                views:
+                  video.views,
+                ageDays:
+                  video.ageDays,
+                topic:
+                  video.topic,
+                titlePattern:
+                  video.titlePattern,
+                duration:
+                  video.duration,
+              })
+            );
+
+        const lengthCorrelationData =
+          establishedVideos.filter(
+            (
+              video: AnalyzedVideo
+            ): boolean =>
+              video.durationSeconds !==
+                null
+          );
+
+        let durationCorrelation:
+          number | null = null;
+
+        if (
+          lengthCorrelationData.length >=
+          3
+        ) {
+          const xs =
+            lengthCorrelationData.map(
+              (
+                video: AnalyzedVideo
+              ): number =>
+                video.durationSeconds!
+            );
+
+          const ys =
+            lengthCorrelationData.map(
+              (
+                video: AnalyzedVideo
+              ): number =>
+                video.views
+            );
+
+          const meanX =
+            average(xs);
+
+          const meanY =
+            average(ys);
+
+          const numerator =
+            xs.reduce(
+              (
+                sum: number,
+                x: number,
+                index: number
+              ): number =>
+                sum +
+                (x - meanX) *
+                  (ys[index] -
+                    meanY),
+              0
+            );
+
+          const denominatorX =
+            Math.sqrt(
+              xs.reduce(
+                (
+                  sum: number,
+                  x: number
+                ): number =>
+                  sum +
+                  Math.pow(
+                    x - meanX,
+                    2
+                  ),
+                0
+              )
+            );
+
+          const denominatorY =
+            Math.sqrt(
+              ys.reduce(
+                (
+                  sum: number,
+                  y: number
+                ): number =>
+                  sum +
+                  Math.pow(
+                    y - meanY,
+                    2
+                  ),
+                0
+              )
+            );
+
+          if (
+            denominatorX > 0 &&
+            denominatorY > 0
+          ) {
+            durationCorrelation =
+              Number(
+                (
+                  numerator /
+                  (denominatorX *
+                    denominatorY)
+                ).toFixed(
+                  3
+                )
+              );
+          }
+        }
+
+        const output = {
+          channelTitle:
+            parsed.channelTitle ??
+            "Unknown",
+
+          analyzedCount:
+            analyzedVideos.length,
+
+          publicCount:
+            publicVideos.length,
+
+          establishedPublicCount:
+            establishedVideos.length,
+
+          tooRecentToJudge:
+            recentVideos.length,
+
+          privateCount:
+            analyzedVideos.length -
+            publicVideos.length,
+
+          methodology: {
+            establishedVideoRule:
+              "Public videos at least 2 days old are used for stronger performance comparisons.",
+
+            recentVideoRule:
+              "Public videos less than 2 days old are reported separately because they have had less time to accumulate views.",
+
+            privateVideoRule:
+              "Private videos are excluded from performance comparisons.",
+
+            interpretationRule:
+              "Patterns are treated as observations or hypotheses, not proof of causation, especially with small samples.",
+          },
+
+          topPerformers,
+
+          lowestPerformers,
+
+          topicAnalysis,
+
+          titleAnalysis,
+
+          durationAnalysis,
+
+          overallMetrics: {
+            establishedAverageViews:
+              Math.round(
+                average(
+                  establishedVideos.map(
+                    (
+                      video: AnalyzedVideo
+                    ): number =>
+                      video.views
+                  )
+                )
+              ),
+
+            establishedMedianViews:
+              Math.round(
+                median(
+                  establishedVideos.map(
+                    (
+                      video: AnalyzedVideo
+                    ): number =>
+                      video.views
+                  )
+                )
+              ),
+
+            averageVideoLengthSeconds:
+              Math.round(
+                average(
+                  lengthCorrelationData.map(
+                    (
+                      video: AnalyzedVideo
+                    ): number =>
+                      video.durationSeconds!
+                  )
+                )
+              ),
+
+            durationViewsCorrelation:
+              durationCorrelation,
+          },
+
+          recentUploadsToWatch:
+            recentVideos.map(
+              (
+                video: AnalyzedVideo
+              ) => ({
+                title:
+                  video.title,
+                views:
+                  video.views,
+                ageDays:
+                  video.ageDays,
+                duration:
+                  video.duration,
+                topic:
+                  video.topic,
+              })
+            ),
+
+          observedPatterns: [
+            "Compare topics using median views when possible because a single unusually strong or weak video can distort averages.",
+
+            "Compare title patterns only when enough videos exist in each pattern; small groups should be treated as exploratory evidence.",
+
+            "Video length can be associated with views, but correlation alone does not establish that length caused the difference.",
+
+            "New uploads should not be judged against older uploads until they have had comparable time to accumulate views.",
+          ],
+
+          suggestedExperiments: [
+            {
+              experiment:
+                "Test curiosity-driven question titles against survival/problem titles.",
+
+              reason:
+                "Your current catalog contains multiple title structures, allowing future uploads to test whether framing consistently changes performance.",
+            },
+
+            {
+              experiment:
+                "Test several videos in the 2–5 minute range against several videos in the 5–8 minute range.",
+
+              reason:
+                "A single short or long video cannot establish a reliable length effect.",
+            },
+
+            {
+              experiment:
+                "Keep publishing one primary topic at a time while tracking performance over comparable ages.",
+
+              reason:
+                "This makes it easier to distinguish topic effects from recency effects.",
+            },
+          ],
+
+          allAnalyzedVideos:
+            analyzedVideos,
+        };
+
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: JSON.stringify(
+                output,
+                null,
+                2
+              ),
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                error instanceof Error
+                  ? error.message
+                  : String(error),
+            },
+          ],
+          isError: true,
+        };
+      }
+    }
+  );
+
   return server;
 }
 
-const mcpHandler = createMcpHandler(
-  () => createMcpServer(),
-  {
-    legacy: "stateless",
-    responseMode: "json",
-  }
-);
+const mcpHandler =
+  createMcpHandler(
+    () => createMcpServer(),
+    {
+      legacy: "stateless",
+      responseMode: "json",
+    }
+  );
 
-async function handleRequest(req: import("node:http").IncomingMessage) {
-  const protocol = "http";
-  const host = req.headers.host ?? "127.0.0.1:3000";
-  const url = `${protocol}://${host}${req.url ?? "/"}`;
+async function handleRequest(
+  req: import("node:http").IncomingMessage
+) {
+  const protocol =
+    "http";
 
-  const headers = new Headers();
+  const host =
+    req.headers.host ??
+    "127.0.0.1:3000";
 
-  for (const [key, value] of Object.entries(req.headers)) {
-    if (Array.isArray(value)) {
-      headers.set(key, value.join(", "));
-    } else if (value !== undefined) {
-      headers.set(key, value);
+  const url =
+    `${protocol}://${host}${req.url ?? "/"}`;
+
+  const headers =
+    new Headers();
+
+  for (
+    const [key, value] of Object.entries(
+      req.headers
+    )
+  ) {
+    if (
+      Array.isArray(value)
+    ) {
+      headers.set(
+        key,
+        value.join(", ")
+      );
+    } else if (
+      value !== undefined
+    ) {
+      headers.set(
+        key,
+        value
+      );
     }
   }
 
-  let body: Buffer | undefined;
+  let body:
+    | Buffer
+    | undefined;
 
-  if (req.method !== "GET" && req.method !== "HEAD") {
-    const chunks: Buffer[] = [];
+  if (
+    req.method !== "GET" &&
+    req.method !== "HEAD"
+  ) {
+    const chunks:
+      Buffer[] = [];
 
-    for await (const chunk of req) {
+    for await (
+      const chunk of req
+    ) {
       chunks.push(
-        Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+        Buffer.isBuffer(chunk)
+          ? chunk
+          : Buffer.from(chunk)
       );
     }
 
-    body = Buffer.concat(chunks);
+    body =
+      Buffer.concat(
+        chunks
+      );
   }
 
   return mcpHandler.fetch(
-    new Request(url, {
-      method: req.method ?? "GET",
-      headers,
-      body: body && body.length > 0 ? body : undefined,
-      duplex: "half",
-    } as RequestInit & { duplex: "half" })
+    new Request(
+      url,
+      {
+        method:
+          req.method ??
+          "GET",
+        headers,
+        body:
+          body &&
+          body.length > 0
+            ? body
+            : undefined,
+        duplex: "half",
+      } as RequestInit & {
+        duplex: "half";
+      }
+    )
   );
 }
 
-const httpServer = createHttpServer(async (req, res) => {
-  const auth = req.headers.authorization;
-  const expected = `Bearer ${process.env.MCP_AUTH_TOKEN}`;
+const httpServer =
+  createHttpServer(
+    async (
+      req,
+      res
+    ) => {
+      const auth =
+        req.headers.authorization;
 
-  if (auth !== expected) {
-    res.statusCode = 401;
-    res.setHeader("Content-Type", "application/json");
-    res.end(JSON.stringify({ error: "Unauthorized" }));
-    return;
-  }
+      const expected =
+        `Bearer ${process.env.MCP_AUTH_TOKEN}`;
 
-  try {
-    if (req.method === "OPTIONS") {
-      res.statusCode = 204;
-      res.end();
-      return;
+      if (
+        auth !== expected
+      ) {
+        res.statusCode =
+          401;
+
+        res.setHeader(
+          "Content-Type",
+          "application/json"
+        );
+
+        res.end(
+          JSON.stringify({
+            error:
+              "Unauthorized",
+          })
+        );
+
+        return;
+      }
+
+      try {
+        if (
+          req.method ===
+          "OPTIONS"
+        ) {
+          res.statusCode =
+            204;
+
+          res.end();
+
+          return;
+        }
+
+        const response =
+          await handleRequest(
+            req
+          );
+
+        res.statusCode =
+          response.status;
+
+        response.headers.forEach(
+          (
+            value,
+            key
+          ) => {
+            res.setHeader(
+              key,
+              value
+            );
+          }
+        );
+
+        const buffer =
+          Buffer.from(
+            await response.arrayBuffer()
+          );
+
+        res.end(
+          buffer
+        );
+      } catch (
+        error
+      ) {
+        console.error(
+          "HTTP server error:",
+          error
+        );
+
+        if (
+          !res.headersSent
+        ) {
+          res.statusCode =
+            500;
+
+          res.setHeader(
+            "Content-Type",
+            "application/json"
+          );
+        }
+
+        res.end(
+          JSON.stringify({
+            error:
+              error instanceof Error
+                ? error.message
+                : String(error),
+          })
+        );
+      }
     }
-
-    const response = await handleRequest(req);
-
-    res.statusCode = response.status;
-
-    response.headers.forEach((value, key) => {
-      res.setHeader(key, value);
-    });
-
-    const buffer = Buffer.from(
-      await response.arrayBuffer()
-    );
-
-    res.end(buffer);
-  } catch (error) {
-    console.error("HTTP server error:", error);
-
-    if (!res.headersSent) {
-      res.statusCode = 500;
-      res.setHeader("Content-Type", "application/json");
-    }
-
-    res.end(
-      JSON.stringify({
-        error:
-          error instanceof Error ? error.message : String(error),
-      })
-    );
-  }
-});
+  );
 
 httpServer.listen(
-  Number(process.env.PORT) || 3000,
+  Number(
+    process.env.PORT
+  ) || 3000,
   "0.0.0.0",
   () => {
-    console.error("Kodhak Core MCP server running");
+    console.error(
+      "Kodhak Core MCP server running"
+    );
+
     console.error(
       "Local MCP endpoint: http://127.0.0.1:3000/mcp"
     );
