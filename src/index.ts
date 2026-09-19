@@ -47,7 +47,8 @@ function createMcpServer() {
           content: [
             {
               type: "text",
-              text: error instanceof Error ? error.message : String(error),
+              text:
+                error instanceof Error ? error.message : String(error),
             },
           ],
           isError: true,
@@ -75,6 +76,75 @@ function createMcpServer() {
               type: "image",
               data: imageData,
               mimeType: "image/png",
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                error instanceof Error ? error.message : String(error),
+            },
+          ],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  server.registerTool(
+    "web_research",
+    {
+      description:
+        "Search the web for current information and return relevant sources and summaries.",
+      inputSchema: {
+        query: z
+          .string()
+          .min(1)
+          .describe("The topic or question to research"),
+      },
+    },
+    async ({ query }) => {
+      try {
+        const apiKey = process.env.TAVILY_API_KEY;
+
+        if (!apiKey) {
+          throw new Error("TAVILY_API_KEY is not configured.");
+        }
+
+        const response = await fetch(
+          "https://api.tavily.com/search",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+              query,
+              search_depth: "advanced",
+              include_answer: "advanced",
+              max_results: 8,
+            }),
+          }
+        );
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          throw new Error(
+            `Tavily request failed (${response.status}): ${errorText}`
+          );
+        }
+
+        const data = await response.json();
+
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(data, null, 2),
             },
           ],
         };
@@ -125,7 +195,9 @@ async function handleRequest(req: import("node:http").IncomingMessage) {
     const chunks: Buffer[] = [];
 
     for await (const chunk of req) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      chunks.push(
+        Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      );
     }
 
     body = Buffer.concat(chunks);
@@ -167,7 +239,10 @@ const httpServer = createHttpServer(async (req, res) => {
       res.setHeader(key, value);
     });
 
-    const buffer = Buffer.from(await response.arrayBuffer());
+    const buffer = Buffer.from(
+      await response.arrayBuffer()
+    );
+
     res.end(buffer);
   } catch (error) {
     console.error("HTTP server error:", error);
@@ -179,13 +254,20 @@ const httpServer = createHttpServer(async (req, res) => {
 
     res.end(
       JSON.stringify({
-        error: error instanceof Error ? error.message : String(error),
+        error:
+          error instanceof Error ? error.message : String(error),
       })
     );
   }
 });
 
-httpServer.listen(Number(process.env.PORT) || 3000, "0.0.0.0", () => {
-  console.error("ChatGPT Bridge MCP server running");
-  console.error("Local MCP endpoint: http://127.0.0.1:3000/mcp");
-});
+httpServer.listen(
+  Number(process.env.PORT) || 3000,
+  "0.0.0.0",
+  () => {
+    console.error("ChatGPT Bridge MCP server running");
+    console.error(
+      "Local MCP endpoint: http://127.0.0.1:3000/mcp"
+    );
+  }
+);
