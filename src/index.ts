@@ -3,6 +3,7 @@ import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import OpenAI from "openai";
 import { OpenAIImageProvider } from "./openai-image-provider.js";
+import { tavily } from "@tavily/core";
 
 function createMcpServer() {
   const server = new McpServer({
@@ -114,37 +115,19 @@ function createMcpServer() {
           throw new Error("TAVILY_API_KEY is not configured.");
         }
 
-        const response = await fetch(
-          "https://api.tavily.com/search",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${apiKey}`,
-            },
-            body: JSON.stringify({
-              query,
-              search_depth: "advanced",
-              include_answer: "advanced",
-              max_results: 8,
-            }),
-          }
-        );
+        const client = tavily({
+          apiKey: apiKey,
+        });
 
-        if (!response.ok) {
-          const errorText = await response.text();
-          throw new Error(
-            `Tavily request failed (${response.status}): ${errorText}`
-          );
-        }
-
-        const data = await response.json();
+        const response = await client.search(query, {
+          searchDepth: "advanced",
+        });
 
         return {
           content: [
             {
               type: "text",
-              text: JSON.stringify(data, null, 2),
+              text: JSON.stringify(response, null, 2),
             },
           ],
         };
