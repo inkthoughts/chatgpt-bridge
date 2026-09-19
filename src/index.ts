@@ -19,6 +19,7 @@ function createMcpServer() {
     process.env.OPENAI_API_KEY ?? ""
   );
 
+  // Ask ChatGPT
   server.registerTool(
     "ask_chatgpt",
     {
@@ -58,6 +59,7 @@ function createMcpServer() {
     }
   );
 
+  // Generate Image
   server.registerTool(
     "generate_image",
     {
@@ -95,6 +97,7 @@ function createMcpServer() {
     }
   );
 
+  // General Web Research
   server.registerTool(
     "research_web",
     {
@@ -128,6 +131,66 @@ function createMcpServer() {
             {
               type: "text",
               text: JSON.stringify(response, null, 2),
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                error instanceof Error ? error.message : String(error),
+            },
+          ],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  // YouTube Research
+  server.registerTool(
+    "youtube_research",
+    {
+      description:
+        "Research a YouTube topic using current web information. Find relevant sources, competing content, factual angles, and useful ideas for creating an educational video.",
+      inputSchema: {
+        topic: z
+          .string()
+          .min(1)
+          .describe("The YouTube topic to research"),
+      },
+    },
+    async ({ topic }) => {
+      try {
+        const apiKey = process.env.TAVILY_API_KEY;
+
+        if (!apiKey) {
+          throw new Error("TAVILY_API_KEY is not configured.");
+        }
+
+        const client = tavily({
+          apiKey,
+        });
+
+        const response = await client.search(topic, {
+          searchDepth: "advanced",
+          maxResults: 10,
+        });
+
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                {
+                  topic,
+                  research: response,
+                },
+                null,
+                2
+              ),
             },
           ],
         };
