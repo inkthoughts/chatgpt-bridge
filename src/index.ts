@@ -8,6 +8,9 @@ import { tavily } from "@tavily/core";
 const YOUTUBE_ANALYTICS_URL =
   "https://divine-recipe-bc26.dikeebuka18.workers.dev/youtube/analytics";
 
+const YOUTUBE_VIDEO_ANALYTICS_URL =
+  "https://divine-recipe-bc26.dikeebuka18.workers.dev/youtube/video-analytics";
+
 function createMcpServer() {
   const server = new McpServer({
     name: "kodhak-core",
@@ -218,15 +221,15 @@ function createMcpServer() {
     {
       description:
         "Retrieve the connected YouTube channel's recent private analytics, including daily views, watch time, average view duration, average view percentage, subscribers gained, and subscribers lost.",
-     inputSchema: {
-  input: z
-    .string()
-    .optional()
-    .describe("Optional request context for the analytics query"),
-},
+      inputSchema: {
+        input: z
+          .string()
+          .optional()
+          .describe("Optional request context for the analytics query"),
+      },
     },
     async ({ input }) => {
-  try {
+      try {
         const response = await fetch(YOUTUBE_ANALYTICS_URL);
 
         const data = await response.text();
@@ -234,6 +237,58 @@ function createMcpServer() {
         if (!response.ok) {
           throw new Error(
             `YouTube Analytics request failed (${response.status}): ${data}`
+          );
+        }
+
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: data,
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                error instanceof Error ? error.message : String(error),
+            },
+          ],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  // YouTube Video Analytics
+  server.registerTool(
+    "youtube_video_analytics",
+    {
+      description:
+        "Retrieve recent private YouTube analytics for individual videos, including video title, publish date, views, estimated watch time, average view duration, and subscribers gained.",
+      inputSchema: {
+        input: z
+          .string()
+          .optional()
+          .describe(
+            "Optional request context for the video analytics query"
+          ),
+      },
+    },
+    async ({ input }) => {
+      try {
+        const response = await fetch(
+          YOUTUBE_VIDEO_ANALYTICS_URL
+        );
+
+        const data = await response.text();
+
+        if (!response.ok) {
+          throw new Error(
+            `YouTube video analytics request failed (${response.status}): ${data}`
           );
         }
 
