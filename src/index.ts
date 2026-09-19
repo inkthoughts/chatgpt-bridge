@@ -268,23 +268,78 @@ function createMcpServer() {
     "youtube_video_analytics",
     {
       description:
-        "Retrieve recent private YouTube analytics for individual videos, including video title, publish date, views, estimated watch time, average view duration, and subscribers gained.",
+        "Retrieve YouTube analytics for individual videos over a requested date range. Use days for a relative range such as 7 or 30 days, or use startDate and endDate for an exact YYYY-MM-DD range. Examples: last 7 days, last 30 days, or September 1 to September 19. YouTube Analytics data may lag by roughly 48–72 hours.",
+
       inputSchema: {
-        input: z
+        days: z
+          .number()
+          .int()
+          .min(1)
+          .max(365)
+          .optional()
+          .describe(
+            "Number of days to analyze, such as 7 or 30."
+          ),
+
+        startDate: z
           .string()
           .optional()
           .describe(
-            "Optional request context for the video analytics query"
+            "Exact analytics start date in YYYY-MM-DD format."
+          ),
+
+        endDate: z
+          .string()
+          .optional()
+          .describe(
+            "Exact analytics end date in YYYY-MM-DD format."
           ),
       },
     },
-    async ({ input }) => {
-      try {
-        const response = await fetch(
-          YOUTUBE_VIDEO_ANALYTICS_URL
-        );
 
-        const data = await response.text();
+    async ({
+      days,
+      startDate,
+      endDate,
+    }) => {
+      try {
+        const params =
+          new URLSearchParams();
+
+        if (days !== undefined) {
+          params.set(
+            "days",
+            String(days)
+          );
+        }
+
+        if (startDate) {
+          params.set(
+            "startDate",
+            startDate
+          );
+        }
+
+        if (endDate) {
+          params.set(
+            "endDate",
+            endDate
+          );
+        }
+
+        const queryString =
+          params.toString();
+
+        const url =
+          queryString
+            ? `${YOUTUBE_VIDEO_ANALYTICS_URL}?${queryString}`
+            : YOUTUBE_VIDEO_ANALYTICS_URL;
+
+        const response =
+          await fetch(url);
+
+        const data =
+          await response.text();
 
         if (!response.ok) {
           throw new Error(
@@ -306,7 +361,9 @@ function createMcpServer() {
             {
               type: "text",
               text:
-                error instanceof Error ? error.message : String(error),
+                error instanceof Error
+                  ? error.message
+                  : String(error),
             },
           ],
           isError: true,
