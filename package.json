@@ -12,9 +12,11 @@
   "type": "module",
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "^0.10.3",
+    "@google/genai": "^2.23.0",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@modelcontextprotocol/server": "^2.0.0",
     "@tavily/core": "^0.7.13",
+    "dotenv": "^18.0.1",
     "openai": "^7.19.0",
     "tsx": "^4.23.13",
     "zod": "^4.6.5"

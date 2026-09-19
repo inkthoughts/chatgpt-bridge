@@ -1,8 +1,17 @@
+import "dotenv/config";
+
 import { createServer as createHttpServer } from "node:http";
+
 import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
+
 import * as z from "zod/v4";
+
 import OpenAI from "openai";
+
+import { GoogleGenAI } from "@google/genai";
+
 import { OpenAIImageProvider } from "./openai-image-provider.js";
+
 import { tavily } from "@tavily/core";
 
 const YOUTUBE_ANALYTICS_URL =
@@ -51,6 +60,10 @@ function createMcpServer() {
     apiKey: process.env.OPENAI_API_KEY,
   });
 
+  const gemini = new GoogleGenAI({
+    apiKey: process.env.GEMINI_API_KEY,
+  });
+
   const imageProvider = new OpenAIImageProvider(
     process.env.OPENAI_API_KEY ?? ""
   );
@@ -77,6 +90,56 @@ function createMcpServer() {
             {
               type: "text",
               text: response.output_text,
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                error instanceof Error ? error.message : String(error),
+            },
+          ],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  // Ask Gemini
+  server.registerTool(
+    "ask_gemini",
+    {
+      description:
+        "Send a prompt to a Google Gemini model and return its response.",
+      inputSchema: {
+        prompt: z.string().min(1).describe("The prompt to send"),
+      },
+    },
+    async ({ prompt }) => {
+      try {
+        if (!process.env.GEMINI_API_KEY) {
+          throw new Error(
+            "GEMINI_API_KEY is not configured."
+          );
+        }
+
+        const response = await gemini.models.generateContent({
+          model: "gemini-3.6-flash",
+          contents: prompt,
+        });
+
+        const text =
+          response.text ??
+          "Gemini returned an empty response.";
+
+        return {
+          content: [
+            {
+              type: "text",
+              text,
             },
           ],
         };
@@ -1192,8 +1255,7 @@ function createMcpServer() {
               a: AnalyzedVideo,
               b: AnalyzedVideo
             ): number =>
-              b.views -
-              a.views
+              b.views - a.views
           );
 
         const topPerformers =
@@ -1227,8 +1289,7 @@ function createMcpServer() {
                 a: AnalyzedVideo,
                 b: AnalyzedVideo
               ): number =>
-                a.views -
-                b.views
+                a.views - b.views
             )
             .slice(0, 5)
             .map(
@@ -1501,6 +1562,279 @@ function createMcpServer() {
               type: "text" as const,
               text: JSON.stringify(
                 output,
+                null,
+                2
+              ),
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                error instanceof Error
+                  ? error.message
+                  : String(error),
+            },
+          ],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  // YouTube Topic Ideas
+  server.registerTool(
+    "youtube_topic_ideas",
+    {
+      description:
+        "Generate fresh YouTube topic ideas for the connected channel using its recent upload history plus current web research. Avoids simply repeating existing uploads, identifies content gaps and adjacent opportunities, considers observed channel patterns, and returns research-backed topic concepts with suggested titles, angles, lengths, evidence signals, and caveats. This tool generates ideas rather than predicting guaranteed performance.",
+
+      inputSchema: {
+        count: z
+          .number()
+          .int()
+          .min(3)
+          .max(15)
+          .optional()
+          .describe(
+            "Number of topic ideas to generate. Defaults to 8."
+          ),
+
+        direction: z
+          .string()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe(
+            "Optional creative direction such as human history, ancient technology, survival, exploration, archaeology, or early humans."
+          ),
+      },
+    },
+
+    async ({
+      count,
+      direction,
+    }) => {
+      try {
+        const requestedCount =
+          count ?? 8;
+
+        const recentParams =
+          new URLSearchParams();
+
+        recentParams.set(
+          "limit",
+          "25"
+        );
+
+        const recentResponse =
+          await fetch(
+            `${YOUTUBE_RECENT_VIDEOS_URL}?${recentParams.toString()}`
+          );
+
+        const recentData =
+          await recentResponse.text();
+
+        if (!recentResponse.ok) {
+          throw new Error(
+            `Recent YouTube videos request failed (${recentResponse.status}): ${recentData}`
+          );
+        }
+
+        const recentParsed: {
+          channelTitle?: string;
+          count?: number;
+          videos?: RecentYouTubeVideo[];
+        } = JSON.parse(
+          recentData
+        );
+
+        const recentVideos =
+          Array.isArray(
+            recentParsed.videos
+          )
+            ? recentParsed.videos
+            : [];
+
+        if (
+          recentVideos.length ===
+          0
+        ) {
+          throw new Error(
+            "No recent YouTube videos were returned."
+          );
+        }
+
+        const existingTitles =
+          recentVideos
+            .map(
+              (
+                video: RecentYouTubeVideo
+              ): string =>
+                video.title ??
+                "Untitled"
+            );
+
+        const apiKey =
+          process.env.TAVILY_API_KEY;
+
+        if (!apiKey) {
+          throw new Error(
+            "TAVILY_API_KEY is not configured."
+          );
+        }
+
+        const client =
+          tavily({
+            apiKey,
+          });
+
+        const researchQuery =
+          direction
+            ? `${direction} YouTube educational history explainer topics recent trends`
+            : "educational history anthropology archaeology survival exploration YouTube topics recent trends";
+
+        const research =
+          await client.search(
+            researchQuery,
+            {
+              searchDepth:
+                "advanced",
+              maxResults: 10,
+            }
+          );
+
+        const channelSummary =
+          recentVideos
+            .map(
+              (
+                video: RecentYouTubeVideo
+              ) =>
+                `- ${video.title ?? "Untitled"} | ${video.views ?? 0} views | ${video.duration ?? "unknown duration"} | ${video.privacyStatus ?? "unknown"}`
+            )
+            .join(
+              "\n"
+            );
+
+        const researchSummary =
+          JSON.stringify(
+            research,
+            null,
+            2
+          );
+
+        const directionInstruction =
+          direction
+            ? `The creator's requested direction is: ${direction}. Stay within this direction unless an adjacent idea is especially relevant.`
+            : "Favor the creator's established educational/history/explainer direction while allowing adjacent topics that make strategic sense.";
+
+        const prompt = `
+You are the topic intelligence engine for a small educational YouTube channel called Relax thoughts.
+
+Generate ${requestedCount} fresh video topic ideas.
+
+${directionInstruction}
+
+IMPORTANT:
+- Do NOT simply repeat existing uploads.
+- Do NOT assume that high views prove a topic caused the result.
+- Do NOT claim an idea will go viral.
+- Use the creator's own upload history as one signal, not as proof.
+- Use current web research as another signal.
+- Favor genuinely different angles rather than rewriting an existing title.
+- Avoid near-duplicates of existing topics.
+- Prioritize educational curiosity, historical events, archaeology, anthropology, ancient technology, survival, exploration, human behavior in historical contexts, and other subjects compatible with the channel.
+- Consider topics that can work well as visual explainers.
+- Prefer topics with a strong central question or mystery.
+- Flag uncertainty where evidence is weak.
+- Do not invent statistics, search volume, or audience data.
+
+CURRENT CHANNEL:
+${channelSummary}
+
+EXISTING TITLES TO AVOID DUPLICATING:
+${existingTitles.join("\n")}
+
+CURRENT WEB RESEARCH:
+${researchSummary}
+
+Return the ideas in a clean numbered format.
+
+For every idea provide:
+
+1. Topic
+2. Suggested title
+3. Core angle
+4. Why it fits the channel
+5. What makes it different from existing uploads
+6. Suggested video length
+7. Research signal
+8. Competition/content note
+9. Confidence caveat
+
+End with:
+- 3 recurring content opportunities you see
+- 3 topic areas to test cautiously
+- 3 existing topics that should NOT simply be repeated without a new angle
+
+Keep the reasoning factual and distinguish observations from hypotheses.
+`;
+
+        const response =
+          await openai.responses.create(
+            {
+              model:
+                "gpt-5.6-luna",
+              input: prompt,
+            }
+          );
+
+        const result =
+          response.output_text;
+
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: JSON.stringify(
+                {
+                  channel:
+                    recentParsed.channelTitle ??
+                    "Relax thoughts",
+
+                  requestedCount,
+
+                  direction:
+                    direction ??
+                    null,
+
+                  existingUploadCount:
+                    recentVideos.length,
+
+                  existingTitles,
+
+                  researchQuery,
+
+                  ideas:
+                    result,
+
+                  methodology: {
+                    channelHistory:
+                      "Recent uploads are used to identify existing themes and avoid simple repetition.",
+
+                    webResearch:
+                      "Current web research is used as an external signal for topic discovery and context.",
+
+                    performanceWarning:
+                      "Observed channel performance and external research are signals, not guarantees of future performance.",
+
+                    predictionWarning:
+                      "The tool does not claim that any topic will go viral or guarantee a particular result.",
+                  },
+                },
                 null,
                 2
               ),
