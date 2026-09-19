@@ -5,9 +5,12 @@ import OpenAI from "openai";
 import { OpenAIImageProvider } from "./openai-image-provider.js";
 import { tavily } from "@tavily/core";
 
+const YOUTUBE_ANALYTICS_URL =
+  "https://divine-recipe-bc26.dikeebuka18.workers.dev/youtube/analytics";
+
 function createMcpServer() {
   const server = new McpServer({
-    name: "chatgpt-bridge",
+    name: "kodhak-core",
     version: "1.0.0",
   });
 
@@ -209,6 +212,54 @@ function createMcpServer() {
     }
   );
 
+  // YouTube Analytics
+  server.registerTool(
+    "youtube_analytics",
+    {
+      description:
+        "Retrieve the connected YouTube channel's recent private analytics, including daily views, watch time, average view duration, average view percentage, subscribers gained, and subscribers lost.",
+     inputSchema: {
+  input: z
+    .string()
+    .optional()
+    .describe("Optional request context for the analytics query"),
+},
+    },
+    async ({ input }) => {
+  try {
+        const response = await fetch(YOUTUBE_ANALYTICS_URL);
+
+        const data = await response.text();
+
+        if (!response.ok) {
+          throw new Error(
+            `YouTube Analytics request failed (${response.status}): ${data}`
+          );
+        }
+
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: data,
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                error instanceof Error ? error.message : String(error),
+            },
+          ],
+          isError: true,
+        };
+      }
+    }
+  );
+
   return server;
 }
 
@@ -311,7 +362,7 @@ httpServer.listen(
   Number(process.env.PORT) || 3000,
   "0.0.0.0",
   () => {
-    console.error("ChatGPT Bridge MCP server running");
+    console.error("Kodhak Core MCP server running");
     console.error(
       "Local MCP endpoint: http://127.0.0.1:3000/mcp"
     );
