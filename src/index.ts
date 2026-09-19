@@ -110,10 +110,15 @@ function createMcpServer() {
     async ({ query }) => {
       try {
         const apiKey = process.env.TAVILY_API_KEY;
-console.log("TAVILY_API_KEY present:", Boolean(apiKey));
-        if (!apiKey) {
-          throw new Error("TAVILY_API_KEY is not configured.");
-        }
+
+return {
+  content: [
+    {
+      type: "text",
+      text: `TAVILY_API_KEY present: ${Boolean(apiKey)}`,
+    },
+  ],
+};
 
         const client = tavily({
           apiKey: apiKey,
