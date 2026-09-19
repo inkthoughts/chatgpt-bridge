@@ -1,0 +1,65 @@
+﻿<!doctype html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kodhak Image Viewer</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, sans-serif;
+      background: transparent;
+    }
+
+    #image {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      height: auto;
+      border-radius: 12px;
+    }
+
+    #status {
+      padding: 20px;
+      text-align: center;
+      opacity: 0.7;
+    }
+  </style>
+</head>
+<body>
+  <div id="status">Generating image...</div>
+  <img id="image" hidden alt="Generated image">
+
+  <script type="module">
+    import { App } from "https://esm.sh/@modelcontextprotocol/ext-apps";
+
+    const app = new App(
+      { name: "Kodhak Image Viewer", version: "1.0.0" },
+      {}
+    );
+
+    const status = document.getElementById("status");
+    const image = document.getElementById("image");
+
+    app.ontoolresult = (result) => {
+      const text = result?.content
+        ?.filter(item => item.type === "text")
+        ?.map(item => item.text)
+        ?.join("\n") || "";
+
+      const match = text.match(/https?:\/\/[^\s)\]]+\.png/);
+
+      if (match) {
+        image.src = match[0];
+        image.hidden = false;
+        status.hidden = true;
+      } else {
+        status.textContent = "Image URL not found.";
+      }
+    };
+
+    await app.connect();
+  </script>
+</body>
+</html>
