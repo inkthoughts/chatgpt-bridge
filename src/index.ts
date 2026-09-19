@@ -11,6 +11,9 @@ const YOUTUBE_ANALYTICS_URL =
 const YOUTUBE_VIDEO_ANALYTICS_URL =
   "https://divine-recipe-bc26.dikeebuka18.workers.dev/youtube/video-analytics";
 
+const YOUTUBE_RECENT_VIDEOS_URL =
+  "https://divine-recipe-bc26.dikeebuka18.workers.dev/youtube/recent-videos";
+
 function createMcpServer() {
   const server = new McpServer({
     name: "kodhak-core",
@@ -344,6 +347,83 @@ function createMcpServer() {
         if (!response.ok) {
           throw new Error(
             `YouTube video analytics request failed (${response.status}): ${data}`
+          );
+        }
+
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: data,
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                error instanceof Error
+                  ? error.message
+                  : String(error),
+            },
+          ],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  // YouTube Recent Videos
+  server.registerTool(
+    "youtube_recent_videos",
+    {
+      description:
+        "Retrieve the connected YouTube channel's most recently published videos. Returns recent uploads including videos with zero analytics activity. Use this tool when the user asks to see recent videos, latest uploads, newest videos, or wants to analyze their current uploads rather than historical top performers.",
+
+      inputSchema: {
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .optional()
+          .describe(
+            "Number of recent videos to return. Defaults to 10."
+          ),
+      },
+    },
+
+    async ({ limit }) => {
+      try {
+        const params =
+          new URLSearchParams();
+
+        if (limit !== undefined) {
+          params.set(
+            "limit",
+            String(limit)
+          );
+        }
+
+        const queryString =
+          params.toString();
+
+        const url =
+          queryString
+            ? `${YOUTUBE_RECENT_VIDEOS_URL}?${queryString}`
+            : YOUTUBE_RECENT_VIDEOS_URL;
+
+        const response =
+          await fetch(url);
+
+        const data =
+          await response.text();
+
+        if (!response.ok) {
+          throw new Error(
+            `YouTube recent videos request failed (${response.status}): ${data}`
           );
         }
 
