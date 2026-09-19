@@ -1,0 +1,14 @@
+{
+  "name": "divine-recipe-bc26",
+  "main": "cloudflare-worker.ts",
+  "compatibility_date": "2026-09-19",
+  "compatibility_flags": [
+    "global_fetch_strictly_public"
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      "id": "d8613b1afaae4ad880586ca4e9270cbb"
+    }
+  ]
+}
