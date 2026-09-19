@@ -142,7 +142,7 @@ const httpServer = createHttpServer(async (req, res) => {
   }
 });
 
-httpServer.listen(3000, "127.0.0.1", () => {
+httpServer.listen(Number(process.env.PORT) || 3000, "0.0.0.0", () => {
   console.error("ChatGPT Bridge MCP server running");
   console.error("Local MCP endpoint: http://127.0.0.1:3000/mcp");
 });
