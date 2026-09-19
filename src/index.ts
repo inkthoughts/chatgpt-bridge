@@ -9,9 +9,8 @@ import * as z from "zod/v4";
 import OpenAI from "openai";
 
 import { GoogleGenAI } from "@google/genai";
-
 import { OpenAIImageProvider } from "./openai-image-provider.js";
-
+import { HuggingFaceImageProvider } from "./huggingface-image-provider.js";
 import { tavily } from "@tavily/core";
 
 const YOUTUBE_ANALYTICS_URL =
@@ -64,9 +63,14 @@ function createMcpServer() {
     apiKey: process.env.GEMINI_API_KEY,
   });
 
-  const imageProvider = new OpenAIImageProvider(
-    process.env.OPENAI_API_KEY ?? ""
-  );
+  const imageProvider =
+  process.env.HF_TOKEN
+    ? new HuggingFaceImageProvider(
+        process.env.HF_TOKEN
+      )
+    : new OpenAIImageProvider(
+        process.env.OPENAI_API_KEY ?? ""
+      );
 
   // Ask ChatGPT
   server.registerTool(
@@ -163,7 +167,7 @@ function createMcpServer() {
     "generate_image",
     {
       description:
-        "Generate an image from a text prompt using OpenAI's image model.",
+        "Generate an image from a text prompt using the configured image provider.",
       inputSchema: {
         prompt: z.string().min(1).describe("The image prompt to generate"),
       },
