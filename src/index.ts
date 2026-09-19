@@ -2,6 +2,7 @@ import { createServer as createHttpServer } from "node:http";
 import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import OpenAI from "openai";
+import { OpenAIImageProvider } from "./openai-image-provider.js";
 
 function createMcpServer() {
   const server = new McpServer({
@@ -12,6 +13,10 @@ function createMcpServer() {
   const openai = new OpenAI({
     apiKey: process.env.OPENAI_API_KEY,
   });
+
+  const imageProvider = new OpenAIImageProvider(
+    process.env.OPENAI_API_KEY ?? ""
+  );
 
   server.registerTool(
     "ask_chatgpt",
@@ -43,6 +48,43 @@ function createMcpServer() {
             {
               type: "text",
               text: error instanceof Error ? error.message : String(error),
+            },
+          ],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  server.registerTool(
+    "generate_image",
+    {
+      description:
+        "Generate an image from a text prompt using OpenAI's image model.",
+      inputSchema: {
+        prompt: z.string().min(1).describe("The image prompt to generate"),
+      },
+    },
+    async ({ prompt }) => {
+      try {
+        const imageData = await imageProvider.generate(prompt);
+
+        return {
+          content: [
+            {
+              type: "image",
+              data: imageData,
+              mimeType: "image/png",
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                error instanceof Error ? error.message : String(error),
             },
           ],
           isError: true,
@@ -109,6 +151,7 @@ const httpServer = createHttpServer(async (req, res) => {
     res.end(JSON.stringify({ error: "Unauthorized" }));
     return;
   }
+
   try {
     if (req.method === "OPTIONS") {
       res.statusCode = 204;
