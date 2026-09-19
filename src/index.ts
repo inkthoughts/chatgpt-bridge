@@ -201,8 +201,7 @@ generatedImages.set(imageId, {
 });
 
 const imageUrl =
-  `https://chatgpt-bridge-buu2.onrender.com/generated/${imageId}.png`;
-
+  `https://divine-recipe-bc26.dikeebuka18.workers.dev/generated/${imageId}.png`;
         return {
           content: [
             {
