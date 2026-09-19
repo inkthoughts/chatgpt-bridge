@@ -22,6 +22,31 @@ const YOUTUBE_REDIRECT_URI =
 /**
  * Handles authenticated MCP requests.
  */
+const imageHandler = {
+  async fetch(
+    request: Request,
+    env: Env
+  ): Promise<Response> {
+    const url = new URL(request.url);
+
+    if (!url.pathname.startsWith("/generated/")) {
+      return new Response("Not Found", {
+        status: 404,
+      });
+    }
+
+    const renderUrl =
+      `https://chatgpt-bridge-buu2.onrender.com${url.pathname}`;
+
+    const proxyRequest = new Request(renderUrl, request);
+proxyRequest.headers.set(
+  "Authorization",
+  `Bearer ${env.MCP_AUTH_TOKEN}`
+);
+
+return fetch(proxyRequest);
+  },
+};
 const apiHandler = {
   async fetch(
     request: Request,
@@ -37,7 +62,9 @@ const apiHandler = {
       `Bearer ${env.MCP_AUTH_TOKEN}`
     );
 
-    return fetch(proxyRequest);
+    const response = await fetch(proxyRequest);
+console.log("RENDER RESPONSE STATUS:", response.status);
+return response;
   },
 };
 
@@ -1312,13 +1339,26 @@ const defaultHandler = {
     );
   },
 };
+const routedHandler = {
+  async fetch(
+    request: Request,
+    env: Env
+  ): Promise<Response> {
+    const url = new URL(request.url);
 
+    if (url.pathname.startsWith("/generated/")) {
+      return imageHandler.fetch(request, env);
+    }
+
+    return defaultHandler.fetch(request, env);
+  },
+};
 export default new OAuthProvider<Env>({
   apiRoute: "/mcp",
 
   apiHandler,
 
-  defaultHandler,
+  defaultHandler: routedHandler,
 
   authorizeEndpoint: "/authorize",
 
@@ -1347,6 +1387,15 @@ export default new OAuthProvider<Env>({
   clientIdMetadataDocumentEnabled:
     true,
 
-  clientRegistrationEndpoint:
-    "/oauth/register",
+ clientRegistrationEndpoint:
+  "/oauth/register",
+
+onError: (error) => {
+  console.log("OAUTH ERROR:", {
+    code: error.code,
+    description: error.description,
+    status: error.status,
+    internal: error.internal,
+  });
+},
 });

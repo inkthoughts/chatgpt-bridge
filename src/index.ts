@@ -1,6 +1,7 @@
 import "dotenv/config";
 
 import { createServer as createHttpServer } from "node:http";
+import { randomUUID } from "node:crypto";
 
 import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
 
@@ -12,7 +13,24 @@ import { GoogleGenAI } from "@google/genai";
 import { OpenAIImageProvider } from "./openai-image-provider.js";
 import { HuggingFaceImageProvider } from "./huggingface-image-provider.js";
 import { tavily } from "@tavily/core";
+const generatedImages = new Map<string, { data: string; createdAt: number }>();
+const IMAGE_TTL_MS = 60 * 60 * 1000;
 
+function cleanupGeneratedImages() {
+  const cutoff =
+    Date.now() - IMAGE_TTL_MS;
+
+  for (
+    const [id, image]
+    of generatedImages
+  ) {
+    if (
+      image.createdAt < cutoff
+    ) {
+      generatedImages.delete(id);
+    }
+  }
+}
 const YOUTUBE_ANALYTICS_URL =
   "https://divine-recipe-bc26.dikeebuka18.workers.dev/youtube/analytics";
 
@@ -175,9 +193,29 @@ function createMcpServer() {
     async ({ prompt }) => {
       try {
         const imageData = await imageProvider.generate(prompt);
+        const imageId = randomUUID();
+
+generatedImages.set(imageId, {
+  data: imageData,
+  createdAt: Date.now(),
+});
+
+const imageUrl =
+  `https://chatgpt-bridge-buu2.onrender.com/generated/${imageId}.png`;
 
         return {
           content: [
+            {
+  type: "text",
+  text: `Image generated successfully.\n\nImage URL: ${imageUrl}`,
+},
+{
+  type: "resource_link",
+  uri: imageUrl,
+  name: `generated-${imageId}.png`,
+  mimeType: "image/png",
+  description: "Generated PNG image",
+},
             {
               type: "image",
               data: imageData,
@@ -1966,6 +2004,57 @@ const httpServer =
       req,
       res
     ) => {
+      if (
+  req.url?.startsWith("/generated/")
+) {
+  cleanupGeneratedImages();
+
+  const match =
+    req.url.match(
+      /^\/generated\/([a-f0-9-]+)\.png$/
+    );
+
+  if (!match) {
+    res.statusCode = 404;
+    res.end("Image not found");
+    return;
+  }
+
+  const image =
+    generatedImages.get(match[1]);
+
+  if (!image) {
+    res.statusCode = 404;
+    res.end("Image not found");
+    return;
+  }
+
+  const buffer =
+    Buffer.from(
+      image.data,
+      "base64"
+    );
+
+  res.statusCode = 200;
+
+  res.setHeader(
+    "Content-Type",
+    "image/png"
+  );
+
+  res.setHeader(
+    "Content-Length",
+    buffer.length
+  );
+
+  res.setHeader(
+    "Cache-Control",
+    "public, max-age=3600"
+  );
+
+  res.end(buffer);
+  return;
+}
       const auth =
         req.headers.authorization;
 
