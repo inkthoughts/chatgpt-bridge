@@ -203,17 +203,27 @@ function createMcpServer() {
       },
     },
     async () => ({
-      contents: [
-        {
-          uri: imageViewerUri,
-          mimeType: RESOURCE_MIME_TYPE,
-          text: await import("node:fs/promises").then(({ readFile }) =>
-            readFile("./src/ui/image-viewer.html", "utf-8")
-          ),
+  contents: [
+    {
+      uri: imageViewerUri,
+      mimeType: RESOURCE_MIME_TYPE,
+      text: await import("node:fs/promises").then(({ readFile }) =>
+        readFile("./src/ui/image-viewer.html", "utf-8")
+      ),
+      _meta: {
+        ui: {
+          csp: {
+            resourceDomains: [
+              "https://esm.sh",
+              "https://divine-recipe-bc26.dikeebuka18.workers.dev",
+            ],
+          },
         },
-      ],
-    })
-  );
+      },
+    },
+  ],
+})
+);
 
   registerAppTool(
     server,
