@@ -1,4 +1,4 @@
-import "dotenv/config";
+﻿import "dotenv/config";
 
 import { createServer as createHttpServer } from "node:http";
 import { randomUUID } from "node:crypto";
@@ -447,7 +447,12 @@ server.registerTool(
     description:
       "Get the connected YouTube channel's current subscriber count and 30-day subscriber growth history.",
 
-    inputSchema: {},
+    inputSchema: {
+  input: z
+    .string()
+    .optional()
+    .describe("Optional request context for the subscriber query."),
+},
   },
   async () => {
     const response = await fetch(
