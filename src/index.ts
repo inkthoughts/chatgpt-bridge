@@ -46,6 +46,9 @@ const YOUTUBE_VIDEO_ANALYTICS_URL =
 const YOUTUBE_RECENT_VIDEOS_URL =
   "https://divine-recipe-bc26.dikeebuka18.workers.dev/youtube/recent-videos";
 
+  const YOUTUBE_SUBSCRIBERS_URL =
+  "https://divine-recipe-bc26.dikeebuka18.workers.dev/youtube/subscribers";
+
 type RecentYouTubeVideo = {
   videoId?: string;
   title?: string;
@@ -436,6 +439,46 @@ function createMcpServer() {
       }
     }
   );
+
+  // YouTube Subscribers
+server.registerTool(
+  "youtube_subscribers",
+  {
+    description:
+      "Get the connected YouTube channel's current subscriber count and 30-day subscriber growth history.",
+
+    inputSchema: {},
+  },
+  async () => {
+    const response = await fetch(
+      YOUTUBE_SUBSCRIBERS_URL,
+      {
+        headers: {
+          Authorization:
+            `Bearer ${process.env.MCP_AUTH_TOKEN}`,
+        },
+      }
+    );
+
+    const text =
+      await response.text();
+
+    if (!response.ok) {
+      throw new Error(
+        `YouTube subscriber request failed: ${text}`
+      );
+    }
+
+    return {
+      content: [
+        {
+          type: "text",
+          text,
+        },
+      ],
+    };
+  }
+);
 
   // YouTube Video Analytics
   server.registerTool(

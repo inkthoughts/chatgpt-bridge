@@ -388,6 +388,363 @@ const defaultHandler = {
         }
       );
     }
+        /**
+     * YouTube subscriber count and growth history.
+     *
+     * Returns the current subscriber count plus
+     * daily subscriber growth data for the last
+     * 30 days.
+     */
+    if (url.pathname === "/youtube/subscribers") {
+      const refreshToken =
+        await env.OAUTH_KV.get(
+          "youtube:refresh_token:owner"
+        );
+
+      if (!refreshToken) {
+        return new Response(
+          "YouTube is not connected.",
+          { status: 401 }
+        );
+      }
+
+      /**
+       * Get a fresh Google access token.
+       */
+      const tokenResponse = await fetch(
+        "https://oauth2.googleapis.com/token",
+        {
+          method: "POST",
+
+          headers: {
+            "Content-Type":
+              "application/x-www-form-urlencoded",
+          },
+
+          body: new URLSearchParams({
+            client_id:
+              env.YOUTUBE_CLIENT_ID,
+
+            client_secret:
+              env.YOUTUBE_CLIENT_SECRET,
+
+            refresh_token:
+              refreshToken,
+
+            grant_type:
+              "refresh_token",
+          }),
+        }
+      );
+
+      const tokenData =
+        (await tokenResponse.json()) as {
+          access_token?: string;
+          error?: string;
+          error_description?: string;
+        };
+
+      if (
+        !tokenResponse.ok ||
+        !tokenData.access_token
+      ) {
+        return new Response(
+          `Google token refresh failed: ${
+            tokenData.error_description ??
+            tokenData.error ??
+            "Unknown error"
+          }`,
+          { status: 400 }
+        );
+      }
+
+      const accessToken =
+        tokenData.access_token;
+
+      /**
+       * Get the authenticated channel's
+       * current subscriber count.
+       */
+      const channelUrl = new URL(
+        "https://www.googleapis.com/youtube/v3/channels"
+      );
+
+      channelUrl.searchParams.set(
+        "part",
+        "snippet,statistics"
+      );
+
+      channelUrl.searchParams.set(
+        "mine",
+        "true"
+      );
+
+      const channelResponse =
+        await fetch(
+          channelUrl.toString(),
+          {
+            headers: {
+              Authorization:
+                `Bearer ${accessToken}`,
+            },
+          }
+        );
+
+      const channelText =
+        await channelResponse.text();
+
+      if (!channelResponse.ok) {
+        return new Response(
+          `YouTube channel request failed:\n\n${channelText}`,
+          {
+            status:
+              channelResponse.status,
+          }
+        );
+      }
+
+      const channelData =
+        JSON.parse(channelText) as {
+          items?: Array<{
+            id?: string;
+
+            snippet?: {
+              title?: string;
+            };
+
+            statistics?: {
+              subscriberCount?: string;
+              hiddenSubscriberCount?: boolean;
+            };
+          }>;
+        };
+
+      const channel =
+        channelData.items?.[0];
+
+      if (!channel) {
+        return new Response(
+          "Could not find the authenticated YouTube channel.",
+          { status: 404 }
+        );
+      }
+
+      const currentSubscribers =
+        Number(
+          channel.statistics?.subscriberCount ??
+            0
+        );
+
+      /**
+       * YouTube Analytics can have processing
+       * latency, so use a range ending three
+       * days in the past.
+       */
+      const formatDate = (date: Date) =>
+        date.toISOString().slice(0, 10);
+
+      const endDate = new Date();
+
+      endDate.setUTCDate(
+        endDate.getUTCDate() - 3
+      );
+
+      const startDate = new Date(
+        endDate
+      );
+
+      startDate.setUTCDate(
+        startDate.getUTCDate() - 29
+      );
+
+      /**
+       * Get daily subscriber gains/losses.
+       */
+      const analyticsUrl = new URL(
+        "https://youtubeanalytics.googleapis.com/v2/reports"
+      );
+
+      analyticsUrl.searchParams.set(
+        "ids",
+        "channel==MINE"
+      );
+
+      analyticsUrl.searchParams.set(
+        "startDate",
+        formatDate(startDate)
+      );
+
+      analyticsUrl.searchParams.set(
+        "endDate",
+        formatDate(endDate)
+      );
+
+      analyticsUrl.searchParams.set(
+        "metrics",
+        "subscribersGained,subscribersLost"
+      );
+
+      analyticsUrl.searchParams.set(
+        "dimensions",
+        "day"
+      );
+
+      analyticsUrl.searchParams.set(
+        "sort",
+        "day"
+      );
+
+      const analyticsResponse =
+        await fetch(
+          analyticsUrl.toString(),
+          {
+            headers: {
+              Authorization:
+                `Bearer ${accessToken}`,
+            },
+          }
+        );
+
+      const analyticsText =
+        await analyticsResponse.text();
+
+      if (!analyticsResponse.ok) {
+        return new Response(
+          `YouTube subscriber analytics request failed:\n\n${analyticsText}`,
+          {
+            status:
+              analyticsResponse.status,
+          }
+        );
+      }
+
+      const analyticsData =
+        JSON.parse(analyticsText) as {
+          rows?: Array<
+            [string, number, number]
+          >;
+        };
+
+      const rows =
+        analyticsData.rows ?? [];
+
+      /**
+       * Create a lookup for every day returned
+       * by YouTube Analytics.
+       */
+      const dailyChanges =
+        new Map<
+          string,
+          {
+            gained: number;
+            lost: number;
+          }
+        >();
+
+      for (const row of rows) {
+        dailyChanges.set(
+          String(row[0]),
+          {
+            gained: Number(row[1] ?? 0),
+            lost: Number(row[2] ?? 0),
+          }
+        );
+      }
+
+      /**
+       * Build a complete 30-day timeline.
+       */
+      const history: Array<{
+        date: string;
+        subscribers: number;
+        gained: number;
+        lost: number;
+        net: number;
+      }> = [];
+
+      /**
+       * Start from the current subscriber count
+       * and work backwards.
+       */
+      let runningSubscribers =
+        currentSubscribers;
+
+      const reverseHistory: typeof history =
+        [];
+
+      for (let i = 0; i < 30; i++) {
+        const date =
+          new Date(endDate);
+
+        date.setUTCDate(
+          endDate.getUTCDate() - i
+        );
+
+        const dateString =
+          formatDate(date);
+
+        const change =
+          dailyChanges.get(dateString) ?? {
+            gained: 0,
+            lost: 0,
+          };
+
+        const net =
+          change.gained -
+          change.lost;
+
+        reverseHistory.push({
+          date: dateString,
+          subscribers:
+            runningSubscribers,
+          gained:
+            change.gained,
+          lost:
+            change.lost,
+          net,
+        });
+
+        runningSubscribers -= net;
+      }
+
+      history.push(
+        ...reverseHistory.reverse()
+      );
+
+      return new Response(
+        JSON.stringify(
+          {
+            channelTitle:
+              channel.snippet?.title ??
+              null,
+
+            currentSubscribers,
+
+            history,
+
+            period: {
+              startDate:
+                formatDate(startDate),
+
+              endDate:
+                formatDate(endDate),
+
+              days: 30,
+            },
+          },
+          null,
+          2
+        ),
+        {
+          status: 200,
+
+          headers: {
+            "Content-Type":
+              "application/json",
+          },
+        }
+      );
+    }
 
     /**
      * YouTube video-level analytics.
