@@ -12,6 +12,7 @@ import OpenAI from "openai";
 import { GoogleGenAI } from "@google/genai";
 import { OpenAIImageProvider } from "./openai-image-provider.js";
 import { HuggingFaceImageProvider } from "./huggingface-image-provider.js";
+import { GoogleImageProvider } from "./google-image-provider.js";
 import { tavily } from "@tavily/core";
 import {
   registerAppTool,
@@ -86,14 +87,9 @@ function createMcpServer() {
     apiKey: process.env.GEMINI_API_KEY,
   });
 
-  const imageProvider =
-  process.env.HF_TOKEN
-    ? new HuggingFaceImageProvider(
-        process.env.HF_TOKEN
-      )
-    : new OpenAIImageProvider(
-        process.env.OPENAI_API_KEY ?? ""
-      );
+  const imageProvider = new GoogleImageProvider(
+  process.env.GEMINI_API_KEY ?? ""
+);
 
   // Ask ChatGPT
   server.registerTool(

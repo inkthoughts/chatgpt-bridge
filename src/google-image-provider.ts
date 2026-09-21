@@ -1,7 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import type { ImageProvider } from "./image-provider.js";
 
-export class GeminiImageProvider implements ImageProvider {
+export class GoogleImageProvider implements ImageProvider {
   private readonly gemini: GoogleGenAI;
 
   constructor(apiKey: string) {
@@ -16,19 +16,21 @@ export class GeminiImageProvider implements ImageProvider {
       contents: prompt,
       config: {
         responseModalities: ["TEXT", "IMAGE"],
+        imageConfig: {
+          aspectRatio: "16:9",
+          imageSize: "1K",
+        },
       },
     });
 
     const parts = response.candidates?.[0]?.content?.parts ?? [];
 
     for (const part of parts) {
-      const inlineData = part.inlineData;
-
-      if (inlineData?.data) {
-        return inlineData.data;
+      if (part.inlineData?.data) {
+        return part.inlineData.data;
       }
     }
 
-    throw new Error("Gemini image generation returned no image data.");
+    throw new Error("Nano Banana 2 returned no image.");
   }
 }
