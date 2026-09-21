@@ -1,4 +1,4 @@
-﻿import "dotenv/config";
+import "dotenv/config";
 
 import { createServer as createHttpServer } from "node:http";
 import { randomUUID } from "node:crypto";
@@ -472,7 +472,7 @@ server.registerTool(
     return {
       content: [
         {
-          type: "text",
+          type: "text" as const,
           text,
         },
       ],
@@ -485,7 +485,7 @@ server.registerTool(
     "youtube_video_analytics",
     {
       description:
-        "Retrieve YouTube analytics for individual videos over a requested date range. Use days for a relative range such as 7 or 30 days, or use startDate and endDate for an exact YYYY-MM-DD range. Examples: last 7 days, last 30 days, or September 1 to September 19. YouTube Analytics data may lag by roughly 48â€“72 hours.",
+        "Retrieve YouTube analytics for individual videos over a requested date range. Use days for a relative range such as 7 or 30 days, or use startDate and endDate for an exact YYYY-MM-DD range. Examples: last 7 days, last 30 days, or September 1 to September 19. YouTube Analytics data may lag by roughly 48–72 hours.",
 
       inputSchema: {
         days: z
@@ -574,17 +574,17 @@ server.registerTool(
         };
       } catch (error) {
         return {
-          content: [
-            {
-              type: "text",
-              text:
-                error instanceof Error
-                  ? error.message
-                  : String(error),
-            },
-          ],
-          isError: true,
-        };
+  content: [
+    {
+      type: "text" as const,
+      text:
+        error instanceof Error
+          ? error.message
+          : String(error),
+    },
+  ],
+  isError: true,
+};
       }
     }
   );
@@ -1291,13 +1291,13 @@ server.registerTool(
           },
           {
             label:
-              "3â€“5 minutes",
+              "3–5 minutes",
             min: 180,
             max: 300,
           },
           {
             label:
-              "5â€“7 minutes",
+              "5–7 minutes",
             min: 300,
             max: 420,
           },
@@ -1661,7 +1661,7 @@ server.registerTool(
 
             {
               experiment:
-                "Test several videos in the 2â€“5 minute range against several videos in the 5â€“8 minute range.",
+                "Test several videos in the 2–5 minute range against several videos in the 5–8 minute range.",
 
               reason:
                 "A single short or long video cannot establish a reliable length effect.",
@@ -2252,6 +2252,9 @@ httpServer.listen(
     );
   }
 );
+
+
+
 
 
 
