@@ -62,8 +62,35 @@ const apiHandler = {
       `Bearer ${env.MCP_AUTH_TOKEN}`
     );
 
-    const response = await fetch(proxyRequest);
+  const response = await fetch(proxyRequest);
 console.log("RENDER RESPONSE STATUS:", response.status);
+
+if (request.method === "POST") {
+  try {
+    const mcpMethod = request.headers.get("mcp-method");
+
+    if (mcpMethod === "server/discover") {
+      const requestBody = await request.clone().text();
+
+      console.log(
+        "CLAUDE DISCOVER REQUEST BODY:",
+        requestBody
+      );
+
+      const body = await response.clone().text();
+
+      console.log(
+        "SERVER/DISCOVER HAS youtube_subscribers:",
+        body.includes('"youtube_subscribers"')
+      );
+
+      console.log(
+        "SERVER/DISCOVER HAS youtube_video_analytics:",
+        body.includes('"youtube_video_analytics"')
+      );
+    }
+  } catch {}
+}
 return response;
   },
 };
